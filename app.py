@@ -1,30 +1,32 @@
 import string
-from flask import Flask, redirect, request, render_template
-import sqlite3
 import random
-
+import sqlite3
+from flask import Flask, redirect, request, render_template
 
 app = Flask(__name__)
 
-#data base creation
-
+# Database creation
 def initDB():
     con = sqlite3.connect("database.db")
-    c=con.cursor()
+    c = con.cursor()
 
     c.execute("""
         CREATE TABLE IF NOT EXISTS urls(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             originalUrl TEXT,
-            shortUrl TEXT UNIQUE      
+            shortUrl TEXT UNIQUE
         )
     """)
+
     con.commit()
     con.close()
 
-def codeGenerator(length=6):
-    char = string.ascii_letters+string.digits
-    return ''.join(random.choice(char) for i in range(length))
+
+# Short code generator
+def codeGenerator(length=4):
+    characters = string.ascii_letters + string.digits
+    return ''.join(random.choice(characters) for _ in range(length))
+
 
 @app.route("/", methods=["GET", "POST"])
 def index():
@@ -32,30 +34,39 @@ def index():
 
     if request.method == "POST":
         originalUrl = request.form["url"]
+
+        # add https if missing
+        if not originalUrl.startswith("http"):
+            originalUrl = "https://" + originalUrl
+
         code = codeGenerator()
 
         con = sqlite3.connect("database.db")
-        c=con.cursor()
+        c = con.cursor()
+
         c.execute(
-            "INSERT INTO urls (originalURL, shortUrl) VALUES (?,?)", (originalUrl, code)
+            "INSERT INTO urls (originalUrl, shortUrl) VALUES (?, ?)",
+            (originalUrl, code)
         )
 
         con.commit()
         con.close()
 
-        shortUrl = request.host_url+code
+        shortUrl = request.host_url + code
 
-    return render_template("index.html", shortUrl = shortUrl)
+    return render_template("index.html", shortUrl=shortUrl)
+
 
 @app.route("/<code>")
-def redirect(code):
-    conn=sqlite3.connect("database.db")
-    c = conn.cursor()
+def redirectUrl(code):
+
+    con = sqlite3.connect("database.db")
+    c = con.cursor()
 
     c.execute("SELECT originalUrl FROM urls WHERE shortUrl=?", (code,))
-    result= c.fetchone()
+    result = c.fetchone()
 
-    conn.close()
+    con.close()
 
     if result:
         return redirect(result[0])
