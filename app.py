@@ -1,0 +1,68 @@
+import string
+from flask import Flask, redirect, request, render_template
+import sqlite3
+import random
+
+
+app = Flask(__name__)
+
+#data base creation
+
+def initDB():
+    con = sqlite3.connect("database.db")
+    c=con.cursor()
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS urls(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            originalUrl TEXT,
+            shortUrl TEXT UNIQUE      
+        )
+    """)
+    con.commit()
+    con.close()
+
+def codeGenerator(length=6):
+    char = string.ascii_letters+string.digits
+    return ''.join(random.choice(char) for i in range(length))
+
+@app.route("/", methods=["GET", "POST"])
+def index():
+    shortUrl = None
+
+    if request.method == "POST":
+        originalUrl = request.form["url"]
+        code = codeGenerator()
+
+        con = sqlite3.connect("database.db")
+        c=con.cursor()
+        c.execute(
+            "INSERT INTO urls (originalURL, shortUrl) VALUES (?,?)", (originalUrl, code)
+        )
+
+        con.commit()
+        con.close()
+
+        shortUrl = request.host_url+code
+
+    return render_template("index.html", shortUrl = shortUrl)
+
+@app.route("/<code>")
+def redirect(code):
+    conn=sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    c.execute("SELECT originalUrl FROM urls WHERE shortUrl=?", (code,))
+    result= c.fetchone()
+
+    conn.close()
+
+    if result:
+        return redirect(result[0])
+    else:
+        return "URL not found"
+
+
+if __name__ == "__main__":
+    initDB()
+    app.run(debug=True)
